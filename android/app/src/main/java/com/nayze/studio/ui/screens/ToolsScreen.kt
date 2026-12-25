@@ -30,6 +30,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.nayze.studio.data.InstalledPackage
 import com.nayze.studio.data.LogType
 import com.nayze.studio.data.Store
@@ -40,7 +43,6 @@ import com.nayze.studio.ui.components.runtimeReason
 import com.nayze.studio.ui.theme.NzError
 import com.nayze.studio.ui.theme.NzSuccess
 import com.nayze.studio.ui.theme.NzTextSecondary
-import kotlinx.coroutines.launch
 
 private enum class ToolSection(val label: String) {
     PACKAGES("Package"),
@@ -201,6 +203,9 @@ private fun ConsoleSection() {
 
 @Composable
 private fun TestSection(runtime: NodeRuntime) {
+    val scope = rememberCoroutineScope()
+    var cdpResult by remember { mutableStateOf("") }
+
     StudioCard {
         Text("Skenario contoh", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
         listOf("Buka URL", "Klik tombol", "Assert visible").forEachIndexed { index, step ->
@@ -208,6 +213,25 @@ private fun TestSection(runtime: NodeRuntime) {
         }
     }
     Text("Belum dijalankan.", style = MaterialTheme.typography.bodySmall, color = NzTextSecondary)
+    Button(onClick = {
+        scope.launch {
+            cdpResult = "Memeriksa..."
+            cdpResult = withContext(Dispatchers.IO) {
+                runCatching { httpGetLocal("/cdp/targets") }
+                    .getOrElse { "gagal: ${it.message}" }
+            }
+        }
+    }) {
+        Text("Cek koneksi CDP")
+    }
+    if (cdpResult.isNotEmpty()) {
+        Text(
+            cdpResult,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            color = NzTextSecondary,
+        )
+    }
     Button(onClick = {}, enabled = false) {
         Text("Jalankan test")
     }
@@ -350,5 +374,19 @@ private fun EnvBuildSection(runtime: NodeRuntime) {
     }
     OutlinedButton(onClick = {}, enabled = false) {
         Text("Export ZIP")
+    }
+}
+
+/** Permintaan HTTP ke runtime Node di 127.0.0.1:4317, untuk uji CDP. */
+private fun httpGetLocal(path: String): String {
+    val conn = java.net.URL("http://127.0.0.1:4317$path").openConnection() as java.net.HttpURLConnection
+    conn.connectTimeout = 5000
+    conn.readTimeout = 10000
+    return try {
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        "HTTP $code\n" + (stream?.bufferedReader()?.readText() ?: "")
+    } finally {
+        conn.disconnect()
     }
 }

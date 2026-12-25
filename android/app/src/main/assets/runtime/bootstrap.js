@@ -4,6 +4,7 @@
 //   /install?pkg=a,b&dir=/abs/path   pasang paket npm ke folder project (tanpa skrip install)
 //   /vite/start?dir=/abs/path        jalankan Vite dev server in-process
 const http = require('http');
+const net = require('net');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -235,6 +236,38 @@ function startPreview(dir) {
   });
 }
 
+// Spike CDP: WebView membuka socket DevTools abstrak bernama webview_devtools_remote_<pid>.
+// Permintaan HTTP biasa ke socket itu mengembalikan daftar target (/json/list).
+function cdpGet(reqPath) {
+  const sockPath = '\0webview_devtools_remote_' + process.pid;
+  return new Promise((resolve, reject) => {
+    const sock = net.connect({ path: sockPath });
+    const chunks = [];
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      const raw = Buffer.concat(chunks).toString('utf8');
+      const i = raw.indexOf('\r\n\r\n');
+      resolve({
+        ok: true,
+        socket: sockPath.replace('\0', '@'),
+        status: raw.split('\r\n')[0] || '(tanpa respons)',
+        body: i >= 0 ? raw.slice(i + 4) : raw,
+      });
+    };
+    sock.setTimeout(5000);
+    sock.on('connect', () => {
+      sock.write('GET ' + reqPath + ' HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n');
+    });
+    sock.on('data', d => chunks.push(d));
+    sock.on('end', finish);
+    sock.on('close', finish);
+    sock.on('timeout', () => { sock.destroy(); if (!done) { done = true; reject(new Error('timeout ke socket DevTools')); } });
+    sock.on('error', e => { if (!done) { done = true; reject(e); } });
+  });
+}
+
 // Folder project hanya boleh berada di dalam FILES/projects. Permintaan dari
 // aplikasi lain di HP ke 127.0.0.1 tidak boleh menjangkau path lain.
 const PROJECTS_ROOT = path.resolve(FILES, 'projects');
@@ -267,6 +300,9 @@ const server = http.createServer(async (req, res) => {
         arch: process.arch,
         pid: process.pid,
       });
+    }
+    if (url.pathname === '/cdp/targets') {
+      return send(res, 200, await cdpGet('/json/list'));
     }
     if (url.pathname === '/install') {
       const specs = (url.searchParams.get('pkg') || '').split(',').map(s => s.trim()).filter(Boolean);
