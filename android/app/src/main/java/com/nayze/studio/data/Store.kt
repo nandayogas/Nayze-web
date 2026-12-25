@@ -51,6 +51,8 @@ object Store {
     private fun base(): File = baseDir ?: error("Store belum dimuat")
     private fun projectDir(p: Project): File = File(base(), "projects/${p.name}")
     private fun indexFile(): File = File(base(), "projects.json")
+    private fun envFile(): File = File(base(), "env.json")
+    private fun packagesFile(): File = File(base(), "packages.json")
 
     /** Dipanggil sekali saat aplikasi dibuka. */
     fun load(context: Context) {
@@ -82,7 +84,40 @@ object Store {
             selectProject(projects.first())
             log(LogType.INFO, "${projects.size} project dimuat dari penyimpanan")
         }
+        loadEnvAndPackages()
         log(LogType.INFO, "Nayze Studio siap")
+    }
+
+    private fun loadEnvAndPackages() {
+        val envF = envFile()
+        if (envF.exists()) {
+            try {
+                envVars.clear()
+                val arr = JSONArray(envF.readText())
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    envVars.add(EnvVar(o.getString("key"), o.getString("value")))
+                }
+            } catch (e: Exception) {
+                log(LogType.ERROR, "env.json tidak terbaca: ${e.message}")
+            }
+        } else {
+            // Nilai contoh hanya untuk pertama kali. Setelah itu mengikuti penyimpanan.
+            envVars.clear()
+            envVars.add(EnvVar("API_KEY", "sk-demo-123"))
+            envVars.add(EnvVar("BASE_URL", "https://api.example.com"))
+            writeEnv()
+        }
+        val pkgF = packagesFile()
+        if (pkgF.exists()) {
+            try {
+                packages.clear()
+                val arr = JSONArray(pkgF.readText())
+                for (i in 0 until arr.length()) packages.add(arr.getString(i))
+            } catch (e: Exception) {
+                log(LogType.ERROR, "packages.json tidak terbaca: ${e.message}")
+            }
+        }
     }
 
     fun activeProject(): Project? = projects.firstOrNull { it.id == activeProjectId }
@@ -178,7 +213,23 @@ object Store {
         val clean = key.trim()
         if (clean.isEmpty()) return
         envVars.add(EnvVar(clean, value))
+        writeEnv()
         log(LogType.INFO, "Env $clean ditambahkan")
+    }
+
+    fun addPackage(name: String) {
+        if (name !in packages) packages.add(name)
+        writePackages()
+    }
+
+    private fun writeEnv() {
+        val arr = JSONArray()
+        envVars.forEach { arr.put(JSONObject().put("key", it.key).put("value", it.value)) }
+        envFile().writeText(arr.toString())
+    }
+
+    private fun writePackages() {
+        packagesFile().writeText(JSONArray(packages.toList()).toString())
     }
 
     fun reveal(key: String) {

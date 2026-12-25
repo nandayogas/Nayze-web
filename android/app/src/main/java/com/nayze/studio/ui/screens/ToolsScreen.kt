@@ -110,7 +110,7 @@ private fun PackageSection(runtime: NodeRuntime) {
                         scope.launch {
                             runtime.installPackage(name) { line -> Store.log(LogType.INFO, line) }
                                 .onSuccess {
-                                    Store.packages.add(name)
+                                    Store.addPackage(name)
                                     message = null
                                 }
                                 .onFailure { e ->
