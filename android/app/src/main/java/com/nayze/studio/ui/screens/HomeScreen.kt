@@ -87,7 +87,7 @@ fun HomeScreen(
 
         Text("Template", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Vite React", "Vite Vue", "Express", "Blank").chunked(2).forEach { pair ->
+            listOf("Vite Vanilla", "Blank").chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     pair.forEach { template ->
                         OutlinedButton(

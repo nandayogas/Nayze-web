@@ -40,7 +40,7 @@ object Store {
     var previewUrl by mutableStateOf<String?>(null)
 
     init {
-        createProject("Vite React")
+        createProject("Vite Vanilla")
         envVars.add(EnvVar("API_KEY", "sk-demo-123"))
         envVars.add(EnvVar("BASE_URL", "https://api.example.com"))
         log(LogType.INFO, "Nayze Studio siap")

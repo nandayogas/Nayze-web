@@ -171,6 +171,70 @@ async function startVite(dir) {
   return { ok: true, url: 'http://127.0.0.1:' + VITE_PORT };
 }
 
+// Preview MVP: server statis untuk project HTML, CSS, dan JavaScript (tanpa Vite).
+const PREVIEW_PORT = 5173;
+let previewServer = null;
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.htm': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+function startPreview(dir) {
+  return new Promise((resolve, reject) => {
+    if (!fs.existsSync(path.join(dir, 'index.html'))) {
+      return reject(new Error('index.html tidak ditemukan di folder project.'));
+    }
+    if (previewServer) {
+      previewServer.close();
+      previewServer = null;
+    }
+    const root = path.resolve(dir);
+    const srv = http.createServer((req, res) => {
+      let rel;
+      try {
+        rel = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
+      } catch (e) {
+        res.writeHead(400);
+        return res.end();
+      }
+      if (rel.endsWith('/')) rel += 'index.html';
+      const file = path.resolve(root, '.' + rel);
+      // Cegah akses ke luar folder project.
+      if (file !== root && !file.startsWith(root + path.sep)) {
+        res.writeHead(403);
+        return res.end();
+      }
+      fs.readFile(file, (err, data) => {
+        if (err) {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          return res.end('Tidak ditemukan: ' + rel);
+        }
+        res.writeHead(200, {
+          'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+          'Cache-Control': 'no-store',
+        });
+        res.end(data);
+      });
+    });
+    srv.on('error', reject);
+    srv.listen(PREVIEW_PORT, '127.0.0.1', () => {
+      previewServer = srv;
+      resolve({ ok: true, url: 'http://127.0.0.1:' + PREVIEW_PORT });
+    });
+  });
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
   const dirParam = url.searchParams.get('dir') || SPIKE_DIR;
@@ -188,6 +252,9 @@ const server = http.createServer(async (req, res) => {
       const specs = (url.searchParams.get('pkg') || '').split(',').map(s => s.trim()).filter(Boolean);
       if (specs.length === 0) return send(res, 400, { ok: false, error: 'parameter pkg wajib diisi' });
       return send(res, 200, await install(specs, dirParam));
+    }
+    if (url.pathname === '/preview/start') {
+      return send(res, 200, await startPreview(dirParam));
     }
     if (url.pathname === '/vite/start') {
       return send(res, 200, await startVite(dirParam));
