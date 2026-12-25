@@ -31,7 +31,9 @@ import com.nayze.studio.data.LogType
 import com.nayze.studio.data.Store
 import com.nayze.studio.runtime.NodeRuntime
 import com.nayze.studio.ui.components.EmptyState
+import com.nayze.studio.ui.theme.NzError
 import com.nayze.studio.ui.theme.NzSurface
+import com.nayze.studio.ui.theme.NzTextSecondary
 import kotlinx.coroutines.launch
 
 @Composable
@@ -89,6 +91,14 @@ fun EditorScreen(runtime: NodeRuntime, onOpenPreview: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        Store.logs.firstOrNull()?.let { line ->
+            Text(
+                line.message,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (line.type == LogType.ERROR) NzError else NzTextSecondary,
+            )
+        }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {

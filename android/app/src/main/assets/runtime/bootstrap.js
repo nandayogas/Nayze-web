@@ -51,8 +51,13 @@ async function install(specs, dir) {
     audit: false,
     fund: false,
   });
-  await arb.reify({ add: specs });
   const modulesDir = path.join(dir, 'node_modules');
+  // Install sebelumnya gagal di tengah jalan jika lock file tersembunyi belum ada.
+  if (fs.existsSync(modulesDir) && !fs.existsSync(path.join(modulesDir, '.package-lock.json'))) {
+    fs.rmSync(modulesDir, { recursive: true, force: true });
+  }
+  // Skrip install (postinstall) butuh shell 'sh', yang tidak tersedia di Android.
+  await arb.reify({ add: specs, ignoreScripts: true });
   const installed = fs.existsSync(modulesDir) ? fs.readdirSync(modulesDir).length : 0;
   return { ok: true, specs, ms: Date.now() - started, installed };
 }
