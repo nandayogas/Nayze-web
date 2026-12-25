@@ -50,6 +50,7 @@ async function install(specs, dir) {
     progress: false,
     audit: false,
     fund: false,
+    ignoreScripts: true,
   });
   const modulesDir = path.join(dir, 'node_modules');
   // Install sebelumnya gagal di tengah jalan jika lock file tersembunyi belum ada.
