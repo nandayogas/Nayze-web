@@ -17,6 +17,9 @@ class Project(val id: String, val name: String, val template: String) {
     val files = mutableStateListOf<ProjectFile>()
 }
 
+/** Paket yang ada di folder project, dibaca langsung dari disk. */
+data class InstalledPackage(val name: String, val version: String, val installed: Boolean)
+
 enum class LogType { INFO, ERROR }
 
 data class LogLine(val time: String, val type: LogType, val message: String)
@@ -33,12 +36,11 @@ object Redaction {
 
 /**
  * Penyimpanan project. File project ada di folder aplikasi (projects/<nama>/),
- * dan daftar project di projects.json. Setiap perubahan langsung ditulis ke disk.
+ * daftar project di projects.json, dan env var di env.json.
  */
 object Store {
     val projects = mutableStateListOf<Project>()
     val logs = mutableStateListOf<LogLine>()
-    val packages = mutableStateListOf("react", "react-dom", "vite")
     val envVars = mutableStateListOf<EnvVar>()
     val revealedKeys = mutableStateListOf<String>()
 
@@ -52,7 +54,6 @@ object Store {
     private fun projectDir(p: Project): File = File(base(), "projects/${p.name}")
     private fun indexFile(): File = File(base(), "projects.json")
     private fun envFile(): File = File(base(), "env.json")
-    private fun packagesFile(): File = File(base(), "packages.json")
 
     /** Dipanggil sekali saat aplikasi dibuka. */
     fun load(context: Context) {
@@ -84,39 +85,29 @@ object Store {
             selectProject(projects.first())
             log(LogType.INFO, "${projects.size} project dimuat dari penyimpanan")
         }
-        loadEnvAndPackages()
+        loadEnv()
         log(LogType.INFO, "Nayze Studio siap")
     }
 
-    private fun loadEnvAndPackages() {
+    private fun loadEnv() {
         val envF = envFile()
-        if (envF.exists()) {
-            try {
-                envVars.clear()
-                val arr = JSONArray(envF.readText())
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    envVars.add(EnvVar(o.getString("key"), o.getString("value")))
-                }
-            } catch (e: Exception) {
-                log(LogType.ERROR, "env.json tidak terbaca: ${e.message}")
-            }
-        } else {
+        if (!envF.exists()) {
             // Nilai contoh hanya untuk pertama kali. Setelah itu mengikuti penyimpanan.
             envVars.clear()
             envVars.add(EnvVar("API_KEY", "sk-demo-123"))
             envVars.add(EnvVar("BASE_URL", "https://api.example.com"))
             writeEnv()
+            return
         }
-        val pkgF = packagesFile()
-        if (pkgF.exists()) {
-            try {
-                packages.clear()
-                val arr = JSONArray(pkgF.readText())
-                for (i in 0 until arr.length()) packages.add(arr.getString(i))
-            } catch (e: Exception) {
-                log(LogType.ERROR, "packages.json tidak terbaca: ${e.message}")
+        try {
+            envVars.clear()
+            val arr = JSONArray(envF.readText())
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                envVars.add(EnvVar(o.getString("key"), o.getString("value")))
             }
+        } catch (e: Exception) {
+            log(LogType.ERROR, "env.json tidak terbaca: ${e.message}")
         }
     }
 
@@ -175,6 +166,58 @@ object Store {
         log(LogType.INFO, "Project ${project.name} tersimpan di penyimpanan HP")
     }
 
+    /** Paket di folder project. Diambil dari package.json, atau dari isi node_modules jika package.json kosong. */
+    fun installedPackages(project: Project): List<InstalledPackage> {
+        val dir = projectDir(project)
+        val modules = File(dir, "node_modules")
+        val declared = readDeclared(File(dir, "package.json"))
+        val names = if (declared.isNotEmpty()) declared else topLevelModules(modules)
+        return names.map { name ->
+            val manifest = File(modules, "$name/package.json")
+            if (manifest.exists()) {
+                InstalledPackage(name, readVersion(manifest), true)
+            } else {
+                InstalledPackage(name, "belum terpasang", false)
+            }
+        }
+    }
+
+    private fun readDeclared(pj: File): List<String> {
+        if (!pj.exists()) return emptyList()
+        return try {
+            val o = JSONObject(pj.readText())
+            val out = mutableListOf<String>()
+            for (key in listOf("dependencies", "devDependencies")) {
+                val deps = o.optJSONObject(key) ?: continue
+                deps.keys().forEach { out.add(it) }
+            }
+            out.distinct()
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun topLevelModules(modules: File): List<String> {
+        if (!modules.isDirectory) return emptyList()
+        val out = mutableListOf<String>()
+        modules.listFiles()?.forEach { f ->
+            if (f.name.startsWith(".")) return@forEach
+            if (f.name.startsWith("@") && f.isDirectory) {
+                f.listFiles()?.forEach { sub -> out.add(f.name + "/" + sub.name) }
+            } else if (f.isDirectory) {
+                out.add(f.name)
+            }
+        }
+        return out.sorted()
+    }
+
+    private fun readVersion(manifest: File): String =
+        try {
+            JSONObject(manifest.readText()).optString("version", "?")
+        } catch (e: Exception) {
+            "?"
+        }
+
     private fun persist(project: Project) {
         val dir = projectDir(project)
         dir.mkdirs()
@@ -203,6 +246,12 @@ object Store {
         indexFile().writeText(arr.toString())
     }
 
+    private fun writeEnv() {
+        val arr = JSONArray()
+        envVars.forEach { arr.put(JSONObject().put("key", it.key).put("value", it.value)) }
+        envFile().writeText(arr.toString())
+    }
+
     fun log(type: LogType, message: String) {
         val time = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
         logs.add(0, LogLine(time, type, Redaction.redact(message)))
@@ -215,21 +264,6 @@ object Store {
         envVars.add(EnvVar(clean, value))
         writeEnv()
         log(LogType.INFO, "Env $clean ditambahkan")
-    }
-
-    fun addPackage(name: String) {
-        if (name !in packages) packages.add(name)
-        writePackages()
-    }
-
-    private fun writeEnv() {
-        val arr = JSONArray()
-        envVars.forEach { arr.put(JSONObject().put("key", it.key).put("value", it.value)) }
-        envFile().writeText(arr.toString())
-    }
-
-    private fun writePackages() {
-        packagesFile().writeText(JSONArray(packages.toList()).toString())
     }
 
     fun reveal(key: String) {

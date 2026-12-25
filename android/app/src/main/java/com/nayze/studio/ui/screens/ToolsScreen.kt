@@ -20,6 +20,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import com.nayze.studio.data.InstalledPackage
 import com.nayze.studio.data.LogType
 import com.nayze.studio.data.Store
 import com.nayze.studio.runtime.NodeRuntime
@@ -82,41 +84,68 @@ fun ToolsScreen(runtime: NodeRuntime) {
 private fun PackageSection(runtime: NodeRuntime) {
     var query by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    var installed by remember { mutableStateOf(emptyList<InstalledPackage>()) }
     val scope = rememberCoroutineScope()
+    val project = Store.activeProject()
+
+    fun refresh() {
+        installed = project?.let { Store.installedPackages(it) } ?: emptyList()
+    }
+
+    LaunchedEffect(project?.id) { refresh() }
+
+    if (project == null) {
+        EmptyState("Belum ada project", "Buat atau buka project dulu. Paket dipasang ke project aktif.")
+        return
+    }
+
+    val typed = query.trim()
+    val candidates = buildList {
+        REGISTRY.filter { it.contains(typed, ignoreCase = true) }.forEach { add(it) }
+        if (typed.isNotEmpty() && typed !in REGISTRY) add(typed)
+    }
+    val installedNames = installed.filter { it.installed }.map { it.name }.toSet()
+
+    Text("Project aktif: ${project.name}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
 
     OutlinedTextField(
         value = query,
         onValueChange = { query = it },
         modifier = Modifier.fillMaxWidth(),
-        placeholder = { Text("Cari paket di npm registry") },
+        placeholder = { Text("Nama paket, misalnya axios") },
         singleLine = true,
     )
 
-    REGISTRY.filter { it.contains(query.trim(), ignoreCase = true) }.forEach { name ->
-        val installed = name in Store.packages
+    candidates.forEach { name ->
+        val isInstalled = name in installedNames
         StudioCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
                     Text(
-                        if (installed) "Terpasang" else "Belum terpasang",
+                        when {
+                            isInstalled -> "Terpasang"
+                            busy == name -> "Memasang..."
+                            else -> "Belum terpasang"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = NzTextSecondary,
                     )
                 }
                 Button(
-                    enabled = !installed,
+                    enabled = !isInstalled && busy == null,
                     onClick = {
+                        busy = name
+                        message = null
                         scope.launch {
                             runtime.installPackage(name) { line -> Store.log(LogType.INFO, line) }
-                                .onSuccess {
-                                    Store.addPackage(name)
-                                    message = null
-                                }
+                                .onSuccess { refresh() }
                                 .onFailure { e ->
                                     message = e.message
                                     Store.log(LogType.ERROR, "Install $name gagal: ${e.message}")
                                 }
+                            busy = null
                         }
                     },
                 ) {
@@ -128,9 +157,16 @@ private fun PackageSection(runtime: NodeRuntime) {
 
     message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = NzError) }
 
-    Text("Terpasang di project", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
-    Store.packages.forEach { pkg ->
-        Text(pkg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground)
+    Text("Terpasang di project ini", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
+    if (installed.none { it.installed }) {
+        Text("Belum ada paket. Install dari daftar di atas.", style = MaterialTheme.typography.bodySmall, color = NzTextSecondary)
+    }
+    installed.filter { it.installed }.forEach { pkg ->
+        Text(
+            "${pkg.name}  ${pkg.version}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
     }
 }
 

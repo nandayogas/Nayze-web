@@ -17,8 +17,8 @@ android {
         applicationId = "com.nayze.studio"
         minSdk = 29
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.5.2"
+        versionCode = 8
+        versionName = "0.5.3"
 
         ndk {
             // libnode.so tersedia hanya untuk arm64 saat ini

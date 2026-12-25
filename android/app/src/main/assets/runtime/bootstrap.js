@@ -56,7 +56,7 @@ async function install(specs, dir) {
     fund: false,
     ignoreScripts: true,
   });
-  await arb.reify({ add: specs, ignoreScripts: true });
+  await arb.reify({ add: specs, save: true, ignoreScripts: true });
   const installed = fs.existsSync(modulesDir) ? fs.readdirSync(modulesDir).length : 0;
   return { ok: true, specs, ms: Date.now() - started, installed };
 }
@@ -235,10 +235,30 @@ function startPreview(dir) {
   });
 }
 
+// Folder project hanya boleh berada di dalam FILES/projects. Permintaan dari
+// aplikasi lain di HP ke 127.0.0.1 tidak boleh menjangkau path lain.
+const PROJECTS_ROOT = path.resolve(FILES, 'projects');
+
+function projectDirOrThrow(raw) {
+  if (!raw) {
+    const err = new Error('parameter dir wajib diisi');
+    err.statusCode = 400;
+    throw err;
+  }
+  const resolved = path.resolve(raw);
+  if (!resolved.startsWith(PROJECTS_ROOT + path.sep)) {
+    const err = new Error('dir di luar folder project');
+    err.statusCode = 403;
+    throw err;
+  }
+  return resolved;
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
-  const dirParam = url.searchParams.get('dir') || SPIKE_DIR;
   try {
+    const needsDir = url.pathname === '/install' || url.pathname === '/preview/start' || url.pathname === '/vite/start';
+    const dirParam = needsDir ? projectDirOrThrow(url.searchParams.get('dir')) : null;
     if (url.pathname === '/health') {
       return send(res, 200, {
         ok: true,
@@ -261,7 +281,7 @@ const server = http.createServer(async (req, res) => {
     }
     return send(res, 404, { ok: false, error: 'tidak ditemukan' });
   } catch (e) {
-    return send(res, 500, {
+    return send(res, (e && e.statusCode) || 500, {
       ok: false,
       error: String((e && e.message) || e),
       code: e && e.code ? String(e.code) : undefined,

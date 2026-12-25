@@ -67,21 +67,28 @@ class EmbeddedNodeRuntime(private val context: Context) : NodeRuntime {
     }
 
     override suspend fun installPackage(name: String, onLog: (String) -> Unit): Result<Unit> {
+        val project = Store.activeProject()
+            ?: return Result.failure(IllegalStateException("Pilih project dulu sebelum install paket."))
         val start = ensureStarted()
         if (start.isFailure) {
             return Result.failure(start.exceptionOrNull() ?: IllegalStateException("Runtime gagal"))
         }
-        mainHandler.post { onLog("Memasang $name di dalam runtime...") }
+        val dir = File(context.filesDir, "projects/${project.name}")
+        mainHandler.post { onLog("Memasang $name di ${project.name}...") }
         return withContext(Dispatchers.IO) {
             runCatching {
-                val encoded = URLEncoder.encode(name, "UTF-8")
-                val (code, body) = httpRaw("http://127.0.0.1:$PORT/install?pkg=$encoded", 180_000)
+                val encodedPkg = URLEncoder.encode(name, "UTF-8")
+                val encodedDir = URLEncoder.encode(dir.absolutePath, "UTF-8")
+                val (code, body) = httpRaw(
+                    "http://127.0.0.1:$PORT/install?pkg=$encodedPkg&dir=$encodedDir",
+                    180_000,
+                )
                 val json = JSONObject(body)
                 if (code != 200 || !json.optBoolean("ok", false)) {
                     error(apiError(json, code))
                 }
                 mainHandler.post {
-                    onLog("$name terpasang: ${json.optInt("installed")} paket dalam ${json.optLong("ms")} ms")
+                    onLog("$name terpasang di ${project.name} (${json.optLong("ms")} ms)")
                 }
                 Unit
             }
