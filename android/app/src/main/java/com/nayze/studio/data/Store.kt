@@ -1,9 +1,13 @@
 package com.nayze.studio.data
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -27,7 +31,10 @@ object Redaction {
         secretPattern.replace(text) { "${it.groupValues[1]}=******" }
 }
 
-/** Penyimpanan sementara di memori. Belum disimpan ke Room atau file. */
+/**
+ * Penyimpanan project. File project ada di folder aplikasi (projects/<nama>/),
+ * dan daftar project di projects.json. Setiap perubahan langsung ditulis ke disk.
+ */
 object Store {
     val projects = mutableStateListOf<Project>()
     val logs = mutableStateListOf<LogLine>()
@@ -39,10 +46,42 @@ object Store {
     var activeFile by mutableStateOf("index.html")
     var previewUrl by mutableStateOf<String?>(null)
 
-    init {
-        createProject("Vite Vanilla")
-        envVars.add(EnvVar("API_KEY", "sk-demo-123"))
-        envVars.add(EnvVar("BASE_URL", "https://api.example.com"))
+    private var baseDir: File? = null
+
+    private fun base(): File = baseDir ?: error("Store belum dimuat")
+    private fun projectDir(p: Project): File = File(base(), "projects/${p.name}")
+    private fun indexFile(): File = File(base(), "projects.json")
+
+    /** Dipanggil sekali saat aplikasi dibuka. */
+    fun load(context: Context) {
+        baseDir = context.filesDir
+        projects.clear()
+        val index = indexFile()
+        if (index.exists()) {
+            try {
+                val arr = JSONArray(index.readText())
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val project = Project(o.getString("id"), o.getString("name"), o.getString("template"))
+                    val paths = o.getJSONArray("files")
+                    for (j in 0 until paths.length()) {
+                        val path = paths.getString(j)
+                        val f = File(projectDir(project), path)
+                        if (f.exists()) project.files.add(ProjectFile(path, f.readText()))
+                    }
+                    if (project.files.isNotEmpty()) projects.add(project)
+                }
+            } catch (e: Exception) {
+                projects.clear()
+                log(LogType.ERROR, "projects.json tidak terbaca, daftar dimulai dari awal: ${e.message}")
+            }
+        }
+        if (projects.isEmpty()) {
+            createProject("Vite Vanilla")
+        } else {
+            selectProject(projects.first())
+            log(LogType.INFO, "${projects.size} project dimuat dari penyimpanan")
+        }
         log(LogType.INFO, "Nayze Studio siap")
     }
 
@@ -60,6 +99,7 @@ object Store {
         project.files.addAll(templateFiles(template))
         projects.add(0, project)
         selectProject(project)
+        persist(project)
         log(LogType.INFO, "Project $name dibuat dari template $template")
         return project
     }
@@ -87,9 +127,45 @@ object Store {
         )
     }
 
+    /** Dipanggil setiap perubahan di editor: langsung ditulis ke disk. */
     fun saveFile(project: Project, path: String, content: String) {
         val index = project.files.indexOfFirst { it.path == path }
         if (index >= 0) project.files[index] = ProjectFile(path, content)
+        writeFile(projectDir(project), path, content)
+    }
+
+    /** Tombol Simpan: tulis semua file project dan daftar project. */
+    fun saveAll(project: Project) {
+        persist(project)
+        log(LogType.INFO, "Project ${project.name} tersimpan di penyimpanan HP")
+    }
+
+    private fun persist(project: Project) {
+        val dir = projectDir(project)
+        dir.mkdirs()
+        project.files.forEach { writeFile(dir, it.path, it.content) }
+        writeIndex()
+    }
+
+    private fun writeFile(dir: File, path: String, content: String) {
+        val out = File(dir, path)
+        out.parentFile?.mkdirs()
+        out.writeText(content)
+    }
+
+    private fun writeIndex() {
+        val arr = JSONArray()
+        projects.forEach { p ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", p.id)
+                    put("name", p.name)
+                    put("template", p.template)
+                    put("files", JSONArray(p.files.map { it.path }))
+                },
+            )
+        }
+        indexFile().writeText(arr.toString())
     }
 
     fun log(type: LogType, message: String) {
