@@ -205,6 +205,19 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// Laporan kemampuan runtime: konfigurasi build Node dan dukungan Intl serta regex Unicode.
+function runtimeReport() {
+  const vars = (process.config && process.config.variables) || {};
+  const keys = ['v8_enable_i18n_support', 'node_use_icu', 'icu_small', 'icu_data_in'];
+  const cfg = keys.filter(k => k in vars).map(k => k + '=' + vars[k]).join(' ') || '(tidak tersedia)';
+  let intl = 'tidak ada';
+  try { intl = new Intl.DateTimeFormat('en').resolvedOptions().locale; } catch (e) { intl = 'gagal: ' + e.message; }
+  let regex = 'ok';
+  try { new RegExp('\\p{L}', 'u'); } catch (e) { regex = 'gagal: ' + e.message; }
+  console.log('Runtime ' + process.version + ' | ' + cfg + ' | Intl=' + intl + ' | regex \\p{L}=' + regex);
+}
+
 server.listen(PORT, '127.0.0.1', () => {
   console.log('Nayze runtime siap di 127.0.0.1:' + PORT);
+  runtimeReport();
 });
