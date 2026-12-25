@@ -22,6 +22,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +53,7 @@ fun HomeScreen(
     onOpenProjects: () -> Unit,
     onOpenEditor: () -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -68,7 +71,7 @@ fun HomeScreen(
         }
 
         HeroCard(onStart = onOpenProjects)
-        RuntimeCard(runtime.status)
+        RuntimeCard(runtime.status) { scope.launch { runtime.ensureStarted() } }
 
         Text("Project terbaru", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
         if (Store.projects.isEmpty()) {
@@ -126,16 +129,19 @@ private fun HeroCard(onStart: () -> Unit) {
 }
 
 @Composable
-private fun RuntimeCard(status: RuntimeStatus) {
+private fun RuntimeCard(status: RuntimeStatus, onCheck: () -> Unit) {
     StudioCard {
         Text("Runtime Node.js", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
         Spacer(Modifier.height(8.dp))
         when (status) {
             RuntimeStatus.NotIntegrated -> StatusChip("Belum terpasang", NzWarning)
+            RuntimeStatus.Starting -> StatusChip("Memulai", NzWarning)
             RuntimeStatus.Ready -> StatusChip("Siap", NzSuccess)
             is RuntimeStatus.Failed -> StatusChip("Gagal", NzError)
         }
         Spacer(Modifier.height(8.dp))
         Text(runtimeReason(status), style = MaterialTheme.typography.bodySmall, color = NzTextSecondary)
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = onCheck) { Text("Jalankan runtime") }
     }
 }

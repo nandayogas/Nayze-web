@@ -17,7 +17,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.nayze.studio.runtime.NodeRuntime
-import com.nayze.studio.runtime.NodeRuntimeStub
 import com.nayze.studio.ui.screens.EditorScreen
 import com.nayze.studio.ui.screens.HomeScreen
 import com.nayze.studio.ui.screens.PreviewScreen
@@ -33,8 +32,7 @@ enum class Destination(val route: String, val label: String, val icon: Int) {
 }
 
 @Composable
-fun NayzeApp() {
-    val runtime: NodeRuntime = NodeRuntimeStub
+fun NayzeApp(runtime: NodeRuntime) {
     val nav = rememberNavController()
     val backStackEntry by nav.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route

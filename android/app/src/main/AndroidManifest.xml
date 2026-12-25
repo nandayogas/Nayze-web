@@ -10,6 +10,7 @@
         android:icon="@drawable/nayze_mark"
         android:label="@string/app_name"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
         android:theme="@style/Theme.NayzeStudio">
         <activity
             android:name=".MainActivity"

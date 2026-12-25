@@ -97,6 +97,7 @@ fun ProjectRow(project: Project, onClick: () -> Unit) {
 /** Teks alasan ketika fitur yang butuh runtime belum bisa dipakai. */
 fun runtimeReason(status: RuntimeStatus): String = when (status) {
     RuntimeStatus.NotIntegrated -> "Runtime Node.js belum diintegrasikan."
+    RuntimeStatus.Starting -> "Node.js sedang dimulai."
     RuntimeStatus.Ready -> "Runtime siap."
     is RuntimeStatus.Failed -> status.reason
 }
