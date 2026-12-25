@@ -54,6 +54,7 @@ object Store {
     private fun projectDir(p: Project): File = File(base(), "projects/${p.name}")
     private fun indexFile(): File = File(base(), "projects.json")
     private fun envFile(): File = File(base(), "env.json")
+    private var envReadable = true
 
     /** Dipanggil sekali saat aplikasi dibuka. */
     fun load(context: Context) {
@@ -98,14 +99,26 @@ object Store {
             return
         }
         try {
+            val text = envF.readText()
+            val encrypted = text.trimStart().startsWith("{")
+            val arr = if (encrypted) {
+                JSONArray(EnvCrypto.decrypt(JSONObject(text).getString("data")))
+            } else {
+                // Format lama (plaintext). Dibaca, lalu disimpan ulang terenkripsi.
+                JSONArray(text)
+            }
             envVars.clear()
-            val arr = JSONArray(envF.readText())
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 envVars.add(EnvVar(o.getString("key"), o.getString("value")))
             }
+            envReadable = true
+            if (!encrypted) writeEnv()
         } catch (e: Exception) {
-            log(LogType.ERROR, "env.json tidak terbaca: ${e.message}")
+            // File tidak bisa dibuka (misalnya kunci Keystore hilang). Jangan ditimpa.
+            envVars.clear()
+            envReadable = false
+            log(LogType.ERROR, "env.json tidak bisa dibuka: ${e.message}")
         }
     }
 
@@ -245,9 +258,14 @@ object Store {
     }
 
     private fun writeEnv() {
+        if (!envReadable) {
+            log(LogType.ERROR, "Env tidak disimpan karena env.json tidak bisa dibuka")
+            return
+        }
         val arr = JSONArray()
         envVars.forEach { arr.put(JSONObject().put("key", it.key).put("value", it.value)) }
-        envFile().writeText(arr.toString())
+        val payload = EnvCrypto.encrypt(arr.toString())
+        envFile().writeText(JSONObject().put("v", 1).put("data", payload).toString())
     }
 
     fun log(type: LogType, message: String) {
