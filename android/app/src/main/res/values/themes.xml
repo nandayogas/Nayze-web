@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.NayzeStudio" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#080713</item>
+        <item name="android:navigationBarColor">#121026</item>
+        <item name="android:windowBackground">#080713</item>
+    </style>
+</resources>
