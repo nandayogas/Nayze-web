@@ -103,6 +103,34 @@ function redirectEsbuild(projectDir, esb) {
   return names.length;
 }
 
+// Regex yang ditolak mesin JavaScript (V8 10.2) di runtime ini, dengan padanan yang setara.
+// \p{Surrogate} adalah alias General_Category untuk Cs, jadi hasilnya identik.
+const REGEX_FIXES = [[/(\\+)p\{Surrogate\}/g, '$1p{Cs}']];
+
+function patchUnsupportedRegex(root) {
+  let patched = 0;
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === '.bin') continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (/\.(c|m)?js$/.test(entry.name)) {
+        const src = fs.readFileSync(full, 'utf8');
+        if (!src.includes('Surrogate}')) continue;
+        let out = src;
+        for (const [re, rep] of REGEX_FIXES) out = out.replace(re, rep);
+        if (out !== src) {
+          fs.writeFileSync(full, out);
+          patched++;
+        }
+      }
+    }
+  };
+  if (fs.existsSync(root)) walk(root);
+  return patched;
+}
+
 async function startVite(dir) {
   const viteEntry = path.join(dir, 'node_modules', 'vite', 'dist', 'node', 'index.js');
   if (!fs.existsSync(viteEntry)) {
@@ -119,6 +147,8 @@ async function startVite(dir) {
 
   const exported = redirectEsbuild(dir, esb);
   console.log('esbuild diganti esbuild-wasm (' + exported + ' ekspor).');
+  const fixed = patchUnsupportedRegex(path.join(dir, 'node_modules'));
+  console.log('Kompatibilitas regex: ' + fixed + ' file diperbaiki.');
 
   if (viteServer) {
     await viteServer.close();
