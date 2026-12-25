@@ -21,6 +21,9 @@ interface NodeRuntime {
 
     /** Mengembalikan URL preview, misalnya http://127.0.0.1:5173. */
     suspend fun startDevServer(projectId: String): Result<String>
+
+    /** Build production statis project ke folder dist. Mengembalikan ringkasan hasil. */
+    suspend fun buildProject(projectId: String): Result<String>
 }
 
 object NodeRuntimeStub : NodeRuntime {
@@ -34,5 +37,8 @@ object NodeRuntimeStub : NodeRuntime {
         Result.failure(IllegalStateException(REASON))
 
     override suspend fun startDevServer(projectId: String): Result<String> =
+        Result.failure(IllegalStateException(REASON))
+
+    override suspend fun buildProject(projectId: String): Result<String> =
         Result.failure(IllegalStateException(REASON))
 }

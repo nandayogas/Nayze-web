@@ -236,6 +236,44 @@ function startPreview(dir) {
   });
 }
 
+// Build production statis. Persiapan sama dengan dev server, tanpa membuka port.
+// Minify dimatikan dulu, karena minify memakai esbuild dan belum diuji di runtime ini.
+async function buildVite(dir) {
+  const viteEntry = path.join(dir, 'node_modules', 'vite', 'dist', 'node', 'index.js');
+  if (!fs.existsSync(viteEntry)) {
+    throw new Error('vite belum terpasang di folder project ini.');
+  }
+  const wasmMain = path.join(dir, 'node_modules', 'esbuild-wasm', 'lib', 'main.js');
+  if (!fs.existsSync(wasmMain)) {
+    throw new Error('esbuild-wasm belum terpasang di folder project ini.');
+  }
+  const esb = require(wasmMain);
+  if (!esbuildReady) esbuildReady = esb.initialize({ worker: false });
+  await esbuildReady;
+  redirectEsbuild(dir, esb);
+  patchUnsupportedRegex(path.join(dir, 'node_modules'));
+
+  const vite = await import(pathToFileURL(viteEntry).href);
+  await vite.build({
+    root: dir,
+    configFile: false,
+    logLevel: 'warn',
+    build: { outDir: 'dist', emptyOutDir: true, minify: false },
+  });
+
+  const distDir = path.join(dir, 'dist');
+  const files = [];
+  const walk = d => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const full = path.join(d, e.name);
+      if (e.isDirectory()) walk(full);
+      else files.push(path.relative(distDir, full));
+    }
+  };
+  walk(distDir);
+  return { ok: true, outDir: distDir, files };
+}
+
 // Spike CDP: WebView membuka socket DevTools abstrak bernama webview_devtools_remote_<pid>.
 // Permintaan HTTP biasa ke socket itu mengembalikan daftar target (/json/list).
 function cdpGet(reqPath) {
@@ -290,7 +328,7 @@ function projectDirOrThrow(raw) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
   try {
-    const needsDir = url.pathname === '/install' || url.pathname === '/preview/start' || url.pathname === '/vite/start';
+    const needsDir = url.pathname === '/install' || url.pathname === '/preview/start' || url.pathname === '/vite/start' || url.pathname === '/vite/build';
     const dirParam = needsDir ? projectDirOrThrow(url.searchParams.get('dir')) : null;
     if (url.pathname === '/health') {
       return send(res, 200, {
@@ -300,6 +338,9 @@ const server = http.createServer(async (req, res) => {
         arch: process.arch,
         pid: process.pid,
       });
+    }
+    if (url.pathname === '/vite/build') {
+      return send(res, 200, await buildVite(dirParam));
     }
     if (url.pathname === '/cdp/targets') {
       return send(res, 200, await cdpGet('/json/list'));

@@ -259,6 +259,9 @@ private fun EnvBuildSection(runtime: NodeRuntime) {
     var editName by remember { mutableStateOf("") }
     var editValue by remember { mutableStateOf("") }
     var askDelete by remember { mutableStateOf<String?>(null) }
+    var building by remember { mutableStateOf(false) }
+    var buildResult by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
 
     Text("Variabel environment", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
 
@@ -377,8 +380,35 @@ private fun EnvBuildSection(runtime: NodeRuntime) {
 
     Text("Build production", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
     Text(runtimeReason(runtime.status), style = MaterialTheme.typography.bodySmall, color = NzTextSecondary)
-    Button(onClick = {}, enabled = false) {
-        Text("Build project")
+    Button(
+        enabled = !building,
+        onClick = {
+            val project = Store.activeProject()
+            if (project == null) {
+                buildResult = "Pilih project dulu dari tab Project."
+                return@Button
+            }
+            building = true
+            buildResult = ""
+            scope.launch {
+                try {
+                    buildResult = runtime.buildProject(project.id)
+                        .fold({ it }, { "Gagal: ${it.message}" })
+                } finally {
+                    building = false
+                }
+            }
+        },
+    ) {
+        Text(if (building) "Membangun..." else "Build project")
+    }
+    if (buildResult.isNotEmpty()) {
+        Text(
+            buildResult,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            color = NzTextSecondary,
+        )
     }
     OutlinedButton(onClick = {}, enabled = false) {
         Text("Export ZIP")

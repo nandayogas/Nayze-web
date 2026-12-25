@@ -168,6 +168,33 @@ class EmbeddedNodeRuntime(private val context: Context) : NodeRuntime {
         throw IllegalStateException("Node tidak merespons di 127.0.0.1:$PORT setelah 20 detik")
     }
 
+    override suspend fun buildProject(projectId: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val project = Store.projects.firstOrNull { it.id == projectId }
+                ?: error("Project tidak ditemukan")
+            val dir = File(context.filesDir, "projects/${project.name}")
+            dir.mkdirs()
+            project.files.forEach { f ->
+                val out = File(dir, f.path)
+                out.parentFile?.mkdirs()
+                out.writeText(f.content)
+            }
+
+            ensureStarted().getOrThrow()
+
+            val encodedDir = URLEncoder.encode(dir.absolutePath, "UTF-8")
+            logOnMain("Build ${project.name} dimulai...")
+            val (code, body) = httpRaw("http://127.0.0.1:$PORT/vite/build?dir=$encodedDir", 180_000)
+            val json = JSONObject(body)
+            if (code != 200 || !json.optBoolean("ok", false)) {
+                error(apiError(json, code))
+            }
+            val count = json.optJSONArray("files")?.length() ?: 0
+            logOnMain("Build ${project.name} selesai: $count file di dist/")
+            "Build selesai: $count file di dist/"
+        }
+    }
+
     private fun apiError(json: JSONObject, code: Int): String {
         val msg = json.optString("error", "HTTP $code")
         val extra = listOfNotNull(
