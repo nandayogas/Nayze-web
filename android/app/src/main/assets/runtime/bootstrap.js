@@ -140,7 +140,10 @@ const server = http.createServer(async (req, res) => {
     return send(res, 500, {
       ok: false,
       error: String((e && e.message) || e),
-      stack: String((e && e.stack) || '').split('\n').slice(0, 6).join('\n'),
+      code: e && e.code ? String(e.code) : undefined,
+      cmd: e && e.cmd ? String(e.cmd) : undefined,
+      path: e && e.path ? String(e.path) : undefined,
+      stack: String((e && e.stack) || '').split('\n').slice(0, 10).join('\n'),
     });
   }
 });

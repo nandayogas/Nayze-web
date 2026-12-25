@@ -78,7 +78,7 @@ class EmbeddedNodeRuntime(private val context: Context) : NodeRuntime {
                 val (code, body) = httpRaw("http://127.0.0.1:$PORT/install?pkg=$encoded", 180_000)
                 val json = JSONObject(body)
                 if (code != 200 || !json.optBoolean("ok", false)) {
-                    error(json.optString("error", "HTTP $code"))
+                    error(apiError(json, code))
                 }
                 mainHandler.post {
                     onLog("$name terpasang: ${json.optInt("installed")} paket dalam ${json.optLong("ms")} ms")
@@ -111,7 +111,7 @@ class EmbeddedNodeRuntime(private val context: Context) : NodeRuntime {
             )
             val installJson = JSONObject(installBody)
             if (installCode != 200 || !installJson.optBoolean("ok", false)) {
-                error(installJson.optString("error", "HTTP $installCode"))
+                error(apiError(installJson, installCode))
             }
 
             logOnMain("Menjalankan Vite...")
@@ -121,7 +121,7 @@ class EmbeddedNodeRuntime(private val context: Context) : NodeRuntime {
             )
             val viteJson = JSONObject(viteBody)
             if (viteCode != 200 || !viteJson.optBoolean("ok", false)) {
-                error(viteJson.optString("error", "HTTP $viteCode"))
+                error(apiError(viteJson, viteCode))
             }
             val url = viteJson.getString("url")
             logOnMain("Vite berjalan di $url")
@@ -173,6 +173,17 @@ class EmbeddedNodeRuntime(private val context: Context) : NodeRuntime {
             delay(500)
         }
         throw IllegalStateException("Node tidak merespons di 127.0.0.1:$PORT setelah 20 detik")
+    }
+
+    private fun apiError(json: JSONObject, code: Int): String {
+        val msg = json.optString("error", "HTTP $code")
+        val extra = listOfNotNull(
+            json.optString("code", "").takeIf { it.isNotEmpty() }?.let { "kode: $it" },
+            json.optString("cmd", "").takeIf { it.isNotEmpty() }?.let { "perintah: $it" },
+            json.optString("path", "").takeIf { it.isNotEmpty() }?.let { "path: $it" },
+        )
+        val stack = json.optString("stack", "")
+        return (listOf(msg) + extra + listOfNotNull(stack.takeIf { it.isNotBlank() })).joinToString("\n")
     }
 
     private fun httpRaw(url: String, readTimeoutMs: Int): Pair<Int, String> {

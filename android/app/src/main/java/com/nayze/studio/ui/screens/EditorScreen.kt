@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nayze.studio.data.LogType
@@ -97,6 +98,8 @@ fun EditorScreen(runtime: NodeRuntime, onOpenPreview: () -> Unit) {
                 line.message,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (line.type == LogType.ERROR) NzError else NzTextSecondary,
+                maxLines = 8,
+                overflow = TextOverflow.Ellipsis,
             )
         }
 
