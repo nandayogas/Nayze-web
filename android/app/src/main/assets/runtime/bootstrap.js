@@ -1,12 +1,12 @@
-// Bootstrap Node.js di dalam aplikasi Nayze Studio.
+// Bootstrap Node.js di dalam aplikasi Nayze Studio (CommonJS).
 // Endpoint:
 //   /health                          status Node
-//   /install?pkg=a,b&dir=/abs/path   pasang paket npm ke folder project
+//   /install?pkg=a,b&dir=/abs/path   pasang paket npm ke folder project (tanpa skrip install)
 //   /vite/start?dir=/abs/path        jalankan Vite dev server in-process
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
-const Module = require('module');
+const { pathToFileURL } = require('url');
 
 const PORT = 4317;
 const VITE_PORT = 5173;
@@ -16,9 +16,7 @@ const SPIKE_DIR = path.join(FILES, 'projects', 'spike');
 const CACHE_DIR = path.join(FILES, 'npm-cache');
 
 let viteServer = null;
-let esbuildMain = null;
 let esbuildReady = null;
-let shimInstalled = false;
 
 function send(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'application/json' });
@@ -43,7 +41,13 @@ async function install(specs, dir) {
   }
   const Arborist = require(path.join(NPM_DIR, 'node_modules', '@npmcli', 'arborist'));
   ensureProjectDir(dir);
+  const modulesDir = path.join(dir, 'node_modules');
+  // Install sebelumnya gagal di tengah jalan jika lock file tersembunyi belum ada.
+  if (fs.existsSync(modulesDir) && !fs.existsSync(path.join(modulesDir, '.package-lock.json'))) {
+    fs.rmSync(modulesDir, { recursive: true, force: true });
+  }
   const started = Date.now();
+  // Skrip install (postinstall) butuh shell 'sh' yang tidak ada di Android, jadi dimatikan.
   const arb = new Arborist({
     path: dir,
     cache: CACHE_DIR,
@@ -52,54 +56,76 @@ async function install(specs, dir) {
     fund: false,
     ignoreScripts: true,
   });
-  const modulesDir = path.join(dir, 'node_modules');
-  // Install sebelumnya gagal di tengah jalan jika lock file tersembunyi belum ada.
-  if (fs.existsSync(modulesDir) && !fs.existsSync(path.join(modulesDir, '.package-lock.json'))) {
-    fs.rmSync(modulesDir, { recursive: true, force: true });
-  }
-  // Skrip install (postinstall) butuh shell 'sh', yang tidak tersedia di Android.
   await arb.reify({ add: specs, ignoreScripts: true });
   const installed = fs.existsSync(modulesDir) ? fs.readdirSync(modulesDir).length : 0;
   return { ok: true, specs, ms: Date.now() - started, installed };
 }
 
-// esbuild normal memakai binary native lewat child_process, yang tidak didukung.
-// Semua require('esbuild') dialihkan ke esbuild-wasm yang berjalan di dalam proses.
-function installEsbuildShim() {
-  if (shimInstalled) return;
-  const original = Module._resolveFilename;
-  Module._resolveFilename = function (request, parent, ...rest) {
-    if (request === 'esbuild' && esbuildMain) return esbuildMain;
-    return original.call(this, request, parent, ...rest);
-  };
-  shimInstalled = true;
-}
+const IDENT = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
-async function getEsbuild() {
-  if (!esbuildReady) {
-    const esb = require(esbuildMain);
-    esbuildReady = esb.initialize({ worker: false }).then(() => esb);
+// Mengganti package 'esbuild' (binary native, butuh child_process) dengan esbuild-wasm.
+// Penggantian dilakukan di field "exports" package, sehingga berlaku untuk require maupun import ESM.
+function redirectEsbuild(projectDir, esb) {
+  const esbuildDir = path.join(projectDir, 'node_modules', 'esbuild');
+  const pjPath = path.join(esbuildDir, 'package.json');
+  if (!fs.existsSync(pjPath)) {
+    throw new Error('esbuild belum terpasang di folder project ini.');
   }
-  return esbuildReady;
+  const wasmMain = path.join(projectDir, 'node_modules', 'esbuild-wasm', 'lib', 'main.js');
+  const shimDir = path.join(esbuildDir, 'nayze-shim');
+  fs.mkdirSync(shimDir, { recursive: true });
+
+  const target = JSON.stringify(wasmMain);
+  fs.writeFileSync(
+    path.join(shimDir, 'index.cjs'),
+    'module.exports = require(' + target + ');\n',
+  );
+
+  // Ekspor ESM harus dideklarasikan satu per satu, jadi dibuat dari daftar ekspor esbuild-wasm.
+  const names = Object.keys(esb).filter(n => IDENT.test(n) && n !== 'default');
+  const lines = [
+    "import { createRequire } from 'module';",
+    'const esb = createRequire(import.meta.url)(' + target + ');',
+    ...names.map(n => 'export const ' + n + ' = esb.' + n + ';'),
+    'export default esb;',
+  ];
+  fs.writeFileSync(path.join(shimDir, 'index.mjs'), lines.join('\n') + '\n');
+
+  const pj = JSON.parse(fs.readFileSync(pjPath, 'utf8'));
+  pj.main = './nayze-shim/index.cjs';
+  pj.exports = {
+    '.': {
+      import: './nayze-shim/index.mjs',
+      require: './nayze-shim/index.cjs',
+    },
+  };
+  fs.writeFileSync(pjPath, JSON.stringify(pj, null, 2));
+  return names.length;
 }
 
 async function startVite(dir) {
-  const viteMain = path.join(dir, 'node_modules', 'vite');
-  if (!fs.existsSync(path.join(viteMain, 'package.json'))) {
+  const viteEntry = path.join(dir, 'node_modules', 'vite', 'dist', 'node', 'index.js');
+  if (!fs.existsSync(viteEntry)) {
     throw new Error('vite belum terpasang di folder project ini.');
   }
-  esbuildMain = path.join(dir, 'node_modules', 'esbuild-wasm', 'lib', 'main.js');
-  if (!fs.existsSync(esbuildMain)) {
+  const wasmMain = path.join(dir, 'node_modules', 'esbuild-wasm', 'lib', 'main.js');
+  if (!fs.existsSync(wasmMain)) {
     throw new Error('esbuild-wasm belum terpasang di folder project ini.');
   }
-  installEsbuildShim();
-  await getEsbuild();
+
+  const esb = require(wasmMain);
+  if (!esbuildReady) esbuildReady = esb.initialize({ worker: false });
+  await esbuildReady;
+
+  const exported = redirectEsbuild(dir, esb);
+  console.log('esbuild diganti esbuild-wasm (' + exported + ' ekspor).');
 
   if (viteServer) {
     await viteServer.close();
     viteServer = null;
   }
-  const vite = require(viteMain);
+  // Vite 5 hanya ESM, sehingga harus dimuat dengan import() dinamis.
+  const vite = await import(pathToFileURL(viteEntry).href);
   viteServer = await vite.createServer({
     root: dir,
     configFile: false,
