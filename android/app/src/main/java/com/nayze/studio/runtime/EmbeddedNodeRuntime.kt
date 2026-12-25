@@ -88,8 +88,46 @@ class EmbeddedNodeRuntime(private val context: Context) : NodeRuntime {
         }
     }
 
-    override suspend fun startDevServer(projectId: String): Result<String> =
-        Result.failure(IllegalStateException("Dev server belum dibuat. Ini tahap berikutnya."))
+    override suspend fun startDevServer(projectId: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val project = Store.projects.firstOrNull { it.id == projectId }
+                ?: error("Project tidak ditemukan")
+            val dir = File(context.filesDir, "projects/${project.name}")
+            dir.mkdirs()
+            project.files.forEach { f ->
+                val out = File(dir, f.path)
+                out.parentFile?.mkdirs()
+                out.writeText(f.content)
+            }
+
+            ensureStarted().getOrThrow()
+
+            val encodedDir = URLEncoder.encode(dir.absolutePath, "UTF-8")
+            val specs = URLEncoder.encode("vite@5.4.11,esbuild-wasm@0.21.5", "UTF-8")
+            logOnMain("Memasang Vite dan esbuild-wasm di ${project.name}...")
+            val (installCode, installBody) = httpRaw(
+                "http://127.0.0.1:$PORT/install?pkg=$specs&dir=$encodedDir",
+                300_000,
+            )
+            val installJson = JSONObject(installBody)
+            if (installCode != 200 || !installJson.optBoolean("ok", false)) {
+                error(installJson.optString("error", "HTTP $installCode"))
+            }
+
+            logOnMain("Menjalankan Vite...")
+            val (viteCode, viteBody) = httpRaw(
+                "http://127.0.0.1:$PORT/vite/start?dir=$encodedDir",
+                120_000,
+            )
+            val viteJson = JSONObject(viteBody)
+            if (viteCode != 200 || !viteJson.optBoolean("ok", false)) {
+                error(viteJson.optString("error", "HTTP $viteCode"))
+            }
+            val url = viteJson.getString("url")
+            logOnMain("Vite berjalan di $url")
+            url
+        }
+    }
 
     private fun copyBootstrap(): File {
         val dir = File(context.filesDir, "runtime").apply { mkdirs() }

@@ -78,7 +78,7 @@ object Store {
             ProjectFile(
                 "index.html",
                 "<!doctype html>\n<html>\n<body>\n  <div id=\"app\"></div>\n" +
-                    "  <script src=\"main.js\"></script>\n</body>\n</html>\n",
+                    "  <script type=\"module\" src=\"/main.js\"></script>\n</body>\n</html>\n",
             ),
             ProjectFile("main.js", "document.getElementById('app').innerHTML = '<h1>Halo!</h1>'\n"),
         )
