@@ -261,6 +261,8 @@ private fun EnvBuildSection(runtime: NodeRuntime) {
     var askDelete by remember { mutableStateOf<String?>(null) }
     var building by remember { mutableStateOf(false) }
     var buildResult by remember { mutableStateOf("") }
+    var exportResult by remember { mutableStateOf("") }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
 
     Text("Variabel environment", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
@@ -410,7 +412,29 @@ private fun EnvBuildSection(runtime: NodeRuntime) {
             color = NzTextSecondary,
         )
     }
-    OutlinedButton(onClick = {}, enabled = false) {
+    OutlinedButton(
+        onClick = {
+            val project = Store.activeProject()
+            if (project == null) {
+                exportResult = "Pilih project dulu dari tab Project."
+                return@OutlinedButton
+            }
+            scope.launch {
+                exportResult = withContext(Dispatchers.IO) {
+                    runCatching { com.nayze.studio.data.Exporter.exportDist(context, project) }
+                        .fold({ "Tersimpan: $it" }, { "Gagal: ${it.message}" })
+                }
+            }
+        },
+    ) {
         Text("Export ZIP")
+    }
+    if (exportResult.isNotEmpty()) {
+        Text(
+            exportResult,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            color = NzTextSecondary,
+        )
     }
 }
