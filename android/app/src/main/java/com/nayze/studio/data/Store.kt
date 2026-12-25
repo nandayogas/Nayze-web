@@ -92,10 +92,8 @@ object Store {
     private fun loadEnv() {
         val envF = envFile()
         if (!envF.exists()) {
-            // Nilai contoh hanya untuk pertama kali. Setelah itu mengikuti penyimpanan.
+            // Mulai dari daftar kosong. Tidak ada nilai contoh yang ikut tersimpan.
             envVars.clear()
-            envVars.add(EnvVar("API_KEY", "sk-demo-123"))
-            envVars.add(EnvVar("BASE_URL", "https://api.example.com"))
             writeEnv()
             return
         }
@@ -264,6 +262,26 @@ object Store {
         envVars.add(EnvVar(clean, value))
         writeEnv()
         log(LogType.INFO, "Env $clean ditambahkan")
+    }
+
+    fun removeEnv(key: String) {
+        envVars.removeAll { it.key == key }
+        revealedKeys.remove(key)
+        writeEnv()
+        log(LogType.INFO, "Env $key dihapus")
+    }
+
+    /** Mengubah nama dan nilai. Nilai selalu kembali tersembunyi setelah diubah. */
+    fun updateEnv(oldKey: String, newKey: String, newValue: String) {
+        val clean = newKey.trim()
+        if (clean.isEmpty()) return
+        val idx = envVars.indexOfFirst { it.key == oldKey }
+        if (idx < 0) return
+        envVars[idx] = EnvVar(clean, newValue)
+        revealedKeys.remove(oldKey)
+        revealedKeys.remove(clean)
+        writeEnv()
+        log(LogType.INFO, "Env $clean diubah")
     }
 
     fun reveal(key: String) {

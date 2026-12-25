@@ -223,6 +223,10 @@ private fun EnvBuildSection(runtime: NodeRuntime) {
     var newKey by remember { mutableStateOf("") }
     var newValue by remember { mutableStateOf("") }
     var askKey by remember { mutableStateOf<String?>(null) }
+    var editKey by remember { mutableStateOf<String?>(null) }
+    var editName by remember { mutableStateOf("") }
+    var editValue by remember { mutableStateOf("") }
+    var askDelete by remember { mutableStateOf<String?>(null) }
 
     Text("Variabel environment", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
 
@@ -254,6 +258,58 @@ private fun EnvBuildSection(runtime: NodeRuntime) {
                         }
                     }
                     else -> TextButton(onClick = { askKey = env.key }) { Text("Tampilkan") }
+                }
+            }
+            when {
+                editKey == env.key -> {
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        label = { Text("Nama") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = editValue,
+                        onValueChange = { editValue = it },
+                        label = { Text("Nilai baru (nilai lama tidak ditampilkan)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row {
+                        TextButton(onClick = { editKey = null }) { Text("Batal") }
+                        Button(
+                            enabled = editName.isNotBlank(),
+                            onClick = {
+                                Store.updateEnv(env.key, editName, editValue)
+                                editKey = null
+                            },
+                        ) {
+                            Text("Simpan")
+                        }
+                    }
+                }
+                askDelete == env.key -> {
+                    Row {
+                        TextButton(onClick = { askDelete = null }) { Text("Batal") }
+                        Button(
+                            colors = ButtonDefaults.buttonColors(containerColor = NzError),
+                            onClick = {
+                                Store.removeEnv(env.key)
+                                askDelete = null
+                            },
+                        ) {
+                            Text("Ya, hapus")
+                        }
+                    }
+                }
+                else -> Row {
+                    TextButton(onClick = {
+                        editKey = env.key
+                        editName = env.key
+                        editValue = ""
+                    }) { Text("Edit") }
+                    TextButton(onClick = { askDelete = env.key }) { Text("Hapus") }
                 }
             }
         }
