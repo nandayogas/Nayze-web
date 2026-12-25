@@ -25,7 +25,7 @@ class EmbeddedNodeRuntime(private val context: Context) : NodeRuntime {
     private val started = AtomicBoolean(false)
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private fun setState(value: RuntimeStatus) {
+    private fun updateState(value: RuntimeStatus) {
         mainHandler.post { state = value }
     }
 
@@ -36,21 +36,21 @@ class EmbeddedNodeRuntime(private val context: Context) : NodeRuntime {
     override suspend fun ensureStarted(): Result<String> = withContext(Dispatchers.IO) {
         try {
             if (started.compareAndSet(false, true)) {
-                setState(RuntimeStatus.Starting)
+                updateState(RuntimeStatus.Starting)
                 val script = copyBootstrap()
                 android.system.Os.setenv("HOME", context.filesDir.absolutePath, true)
                 android.system.Os.setenv("TMPDIR", context.cacheDir.absolutePath, true)
                 NodeNative.logListener = { line -> logOnMain(line) }
                 Thread({
                     val code = NodeNative.startNode(arrayOf("node", script.absolutePath))
-                    setState(RuntimeStatus.Failed("Node berhenti dengan kode $code"))
+                    updateState(RuntimeStatus.Failed("Node berhenti dengan kode $code"))
                 }, "nodejs-main").start()
             }
             val version = waitForHealth()
-            setState(RuntimeStatus.Ready)
+            updateState(RuntimeStatus.Ready)
             Result.success(version)
         } catch (e: Throwable) {
-            setState(RuntimeStatus.Failed(e.message ?: e.javaClass.simpleName))
+            updateState(RuntimeStatus.Failed(e.message ?: e.javaClass.simpleName))
             Result.failure(e)
         }
     }
