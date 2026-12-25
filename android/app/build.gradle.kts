@@ -8,6 +8,11 @@ android {
     namespace = "com.nayze.studio"
     compileSdk = 35
 
+    androidResources {
+        // Pola default AGP ikut membuang folder berawalan '_' (misalnya __generated__ milik npm).
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~"
+    }
+
     defaultConfig {
         applicationId = "com.nayze.studio"
         minSdk = 29

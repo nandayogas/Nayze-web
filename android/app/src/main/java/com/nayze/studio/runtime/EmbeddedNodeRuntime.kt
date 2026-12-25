@@ -104,9 +104,13 @@ class EmbeddedNodeRuntime(private val context: Context) : NodeRuntime {
     private fun copyNpmFromAssets() {
         val hasNpm = (context.assets.list("runtime") ?: emptyArray()).contains("npm")
         if (!hasNpm) return
+        val marker = File(context.filesDir, "runtime/npm.$NPM_VERSION.ok")
+        if (marker.exists()) return
         val target = File(context.filesDir, "runtime/npm")
-        if (File(target, "package.json").exists()) return
+        target.deleteRecursively()
         copyAssetTree("runtime/npm", target)
+        marker.parentFile?.mkdirs()
+        marker.writeText(NPM_VERSION)
     }
 
     private fun copyAssetTree(assetPath: String, dest: File) {
@@ -149,5 +153,6 @@ class EmbeddedNodeRuntime(private val context: Context) : NodeRuntime {
 
     companion object {
         private const val PORT = 4317
+        private const val NPM_VERSION = "10.8.3"
     }
 }
