@@ -34,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.nayze.studio.data.InstalledPackage
+import com.nayze.studio.e2e.E2eRunner
 import com.nayze.studio.data.LogType
 import com.nayze.studio.data.Store
 import com.nayze.studio.runtime.NodeRuntime
@@ -204,7 +205,8 @@ private fun ConsoleSection() {
 @Composable
 private fun TestSection(runtime: NodeRuntime) {
     val scope = rememberCoroutineScope()
-    var cdpResult by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<String>>(emptyList()) }
+    var running by remember { mutableStateOf(false) }
 
     StudioCard {
         Text("Skenario contoh", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
@@ -213,30 +215,36 @@ private fun TestSection(runtime: NodeRuntime) {
         }
     }
     Text("Belum dijalankan.", style = MaterialTheme.typography.bodySmall, color = NzTextSecondary)
-    Button(onClick = {
-        scope.launch {
-            cdpResult = "Memeriksa..."
-            cdpResult = withContext(Dispatchers.IO) {
-                runCatching { httpGetLocal("/cdp/targets") }
-                    .getOrElse { "gagal: ${it.message}" }
+    Button(
+        enabled = !running,
+        onClick = {
+            running = true
+            scope.launch {
+                try {
+                    val url = Store.previewUrl
+                    results = if (url == null) {
+                        listOf("Jalankan project dulu dari tab Editor.")
+                    } else {
+                        E2eRunner.run(url)
+                    }
+                } finally {
+                    running = false
+                }
             }
-        }
-    }) {
-        Text("Cek koneksi CDP")
+        },
+    ) {
+        Text(if (running) "Berjalan..." else "Jalankan test")
     }
-    if (cdpResult.isNotEmpty()) {
+    results.forEach { line ->
         Text(
-            cdpResult,
+            line,
             style = MaterialTheme.typography.bodySmall,
             fontFamily = FontFamily.Monospace,
             color = NzTextSecondary,
         )
     }
-    Button(onClick = {}, enabled = false) {
-        Text("Jalankan test")
-    }
     Text(
-        runtimeReason(runtime.status) + " Test butuh dev server dan koneksi CDP ke WebView.",
+        runtimeReason(runtime.status) + " Test dijalankan di WebView tab Preview.",
         style = MaterialTheme.typography.bodySmall,
         color = NzTextSecondary,
     )
@@ -374,19 +382,5 @@ private fun EnvBuildSection(runtime: NodeRuntime) {
     }
     OutlinedButton(onClick = {}, enabled = false) {
         Text("Export ZIP")
-    }
-}
-
-/** Permintaan HTTP ke runtime Node di 127.0.0.1:4317, untuk uji CDP. */
-private fun httpGetLocal(path: String): String {
-    val conn = java.net.URL("http://127.0.0.1:4317$path").openConnection() as java.net.HttpURLConnection
-    conn.connectTimeout = 5000
-    conn.readTimeout = 10000
-    return try {
-        val code = conn.responseCode
-        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-        "HTTP $code\n" + (stream?.bufferedReader()?.readText() ?: "")
-    } finally {
-        conn.disconnect()
     }
 }

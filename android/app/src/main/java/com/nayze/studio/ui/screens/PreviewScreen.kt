@@ -1,5 +1,7 @@
 package com.nayze.studio.ui.screens
 
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
@@ -26,6 +28,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.nayze.studio.data.Store
+import com.nayze.studio.e2e.E2eRunner
 import com.nayze.studio.runtime.NodeRuntime
 import com.nayze.studio.ui.components.EmptyState
 import com.nayze.studio.ui.components.runtimeReason
@@ -77,7 +80,20 @@ fun PreviewScreen(runtime: NodeRuntime) {
                     factory = { context ->
                         WebView(context).apply {
                             settings.javaScriptEnabled = true
-                            webViewClient = WebViewClient()
+                            webViewClient = object : WebViewClient() {
+                                override fun onPageFinished(view: WebView?, loadedUrl: String?) {
+                                    E2eRunner.onPageFinished()
+                                }
+
+                                override fun onReceivedError(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                    error: WebResourceError?,
+                                ) {
+                                    if (request?.isForMainFrame == true) E2eRunner.onPageError()
+                                }
+                            }
+                            E2eRunner.webView = this
                             loadUrl(url)
                         }
                     },
