@@ -17,6 +17,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Unduh npm untuk runtime Node 18
+        run: |
+          # npm 10.x mendukung Node 18. npm 11 membutuhkan Node 20+.
+          mkdir -p /tmp/npmpack
+          cd /tmp/npmpack
+          npm pack npm@10.8.3
+          DEST="$GITHUB_WORKSPACE/android/app/src/main/assets/runtime/npm"
+          rm -rf "$DEST"
+          mkdir -p "$DEST"
+          tar -xzf npm-10.8.3.tgz -C "$DEST" --strip-components=1
+          ls "$DEST" | head -20
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

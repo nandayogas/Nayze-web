@@ -71,7 +71,7 @@ fun HomeScreen(
         }
 
         HeroCard(onStart = onOpenProjects)
-        RuntimeCard(runtime.status) { scope.launch { runtime.ensureStarted() } }
+        RuntimeCard(runtime.status, runtime.nodeVersion) { scope.launch { runtime.ensureStarted() } }
 
         Text("Project terbaru", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
         if (Store.projects.isEmpty()) {
@@ -86,16 +86,20 @@ fun HomeScreen(
         }
 
         Text("Template", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Vite React", "Vite Vue", "Express", "Blank").forEach { template ->
-                OutlinedButton(
-                    onClick = {
-                        Store.createProject(template)
-                        onOpenEditor()
-                    },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(template, maxLines = 1)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Vite React", "Vite Vue", "Express", "Blank").chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { template ->
+                        OutlinedButton(
+                            onClick = {
+                                Store.createProject(template)
+                                onOpenEditor()
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(template, maxLines = 1)
+                        }
+                    }
                 }
             }
         }
@@ -129,7 +133,7 @@ private fun HeroCard(onStart: () -> Unit) {
 }
 
 @Composable
-private fun RuntimeCard(status: RuntimeStatus, onCheck: () -> Unit) {
+private fun RuntimeCard(status: RuntimeStatus, version: String?, onCheck: () -> Unit) {
     StudioCard {
         Text("Runtime Node.js", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
         Spacer(Modifier.height(8.dp))
@@ -140,7 +144,11 @@ private fun RuntimeCard(status: RuntimeStatus, onCheck: () -> Unit) {
             is RuntimeStatus.Failed -> StatusChip("Gagal", NzError)
         }
         Spacer(Modifier.height(8.dp))
-        Text(runtimeReason(status), style = MaterialTheme.typography.bodySmall, color = NzTextSecondary)
+        Text(
+            if (status == RuntimeStatus.Ready && version != null) "Node.js $version berjalan di dalam aplikasi." else runtimeReason(status),
+            style = MaterialTheme.typography.bodySmall,
+            color = NzTextSecondary,
+        )
         Spacer(Modifier.height(8.dp))
         Button(onClick = onCheck) { Text("Jalankan runtime") }
     }

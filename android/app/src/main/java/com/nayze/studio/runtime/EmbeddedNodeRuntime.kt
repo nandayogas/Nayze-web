@@ -16,17 +16,25 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.util.concurrent.atomic.AtomicBoolean
 
 class EmbeddedNodeRuntime(private val context: Context) : NodeRuntime {
     private var state by mutableStateOf<RuntimeStatus>(RuntimeStatus.NotIntegrated)
+    private var version by mutableStateOf<String?>(null)
+
     override val status: RuntimeStatus get() = state
+    override val nodeVersion: String? get() = version
 
     private val started = AtomicBoolean(false)
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private fun updateState(value: RuntimeStatus) {
         mainHandler.post { state = value }
+    }
+
+    private fun updateVersion(value: String?) {
+        mainHandler.post { version = value }
     }
 
     private fun logOnMain(line: String) {
@@ -37,26 +45,48 @@ class EmbeddedNodeRuntime(private val context: Context) : NodeRuntime {
         try {
             if (started.compareAndSet(false, true)) {
                 updateState(RuntimeStatus.Starting)
+                copyNpmFromAssets()
                 val script = copyBootstrap()
-                android.system.Os.setenv("HOME", context.filesDir.absolutePath, true)
-                android.system.Os.setenv("TMPDIR", context.cacheDir.absolutePath, true)
+                Os.setenv("HOME", context.filesDir.absolutePath, true)
+                Os.setenv("TMPDIR", context.cacheDir.absolutePath, true)
+                Os.setenv("NAYZE_FILES", context.filesDir.absolutePath, true)
                 NodeNative.logListener = { line -> logOnMain(line) }
                 Thread({
                     val code = NodeNative.startNode(arrayOf("node", script.absolutePath))
                     updateState(RuntimeStatus.Failed("Node berhenti dengan kode $code"))
                 }, "nodejs-main").start()
             }
-            val version = waitForHealth()
+            val node = waitForHealth()
+            updateVersion(node)
             updateState(RuntimeStatus.Ready)
-            Result.success(version)
+            Result.success(node)
         } catch (e: Throwable) {
             updateState(RuntimeStatus.Failed(e.message ?: e.javaClass.simpleName))
             Result.failure(e)
         }
     }
 
-    override suspend fun installPackage(name: String, onLog: (String) -> Unit): Result<Unit> =
-        Result.failure(IllegalStateException("npm install belum dibuat. Ini tahap berikutnya."))
+    override suspend fun installPackage(name: String, onLog: (String) -> Unit): Result<Unit> {
+        val start = ensureStarted()
+        if (start.isFailure) {
+            return Result.failure(start.exceptionOrNull() ?: IllegalStateException("Runtime gagal"))
+        }
+        mainHandler.post { onLog("Memasang $name di dalam runtime...") }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val encoded = URLEncoder.encode(name, "UTF-8")
+                val (code, body) = httpRaw("http://127.0.0.1:$PORT/install?pkg=$encoded", 180_000)
+                val json = JSONObject(body)
+                if (code != 200 || !json.optBoolean("ok", false)) {
+                    error(json.optString("error", "HTTP $code"))
+                }
+                mainHandler.post {
+                    onLog("$name terpasang: ${json.optInt("installed")} paket dalam ${json.optLong("ms")} ms")
+                }
+                Unit
+            }
+        }
+    }
 
     override suspend fun startDevServer(projectId: String): Result<String> =
         Result.failure(IllegalStateException("Dev server belum dibuat. Ini tahap berikutnya."))
@@ -70,24 +100,48 @@ class EmbeddedNodeRuntime(private val context: Context) : NodeRuntime {
         return out
     }
 
+    /** npm dikemas ke assets oleh CI. Salin sekali ke penyimpanan aplikasi. */
+    private fun copyNpmFromAssets() {
+        val hasNpm = (context.assets.list("runtime") ?: emptyArray()).contains("npm")
+        if (!hasNpm) return
+        val target = File(context.filesDir, "runtime/npm")
+        if (File(target, "package.json").exists()) return
+        copyAssetTree("runtime/npm", target)
+    }
+
+    private fun copyAssetTree(assetPath: String, dest: File) {
+        val children = context.assets.list(assetPath) ?: return
+        if (children.isEmpty()) {
+            dest.parentFile?.mkdirs()
+            context.assets.open(assetPath).use { input ->
+                dest.outputStream().use { input.copyTo(it) }
+            }
+            return
+        }
+        dest.mkdirs()
+        children.forEach { child -> copyAssetTree("$assetPath/$child", File(dest, child)) }
+    }
+
     private suspend fun waitForHealth(): String {
         repeat(40) {
-            val body = runCatching { httpGet("http://127.0.0.1:$PORT/health") }.getOrNull()
-            if (body != null) {
-                return JSONObject(body).optString("node", "tidak diketahui")
+            val result = runCatching { httpRaw("http://127.0.0.1:$PORT/health", 2000) }.getOrNull()
+            if (result != null && result.first == 200) {
+                return JSONObject(result.second).optString("node", "tidak diketahui")
             }
             delay(500)
         }
         throw IllegalStateException("Node tidak merespons di 127.0.0.1:$PORT setelah 20 detik")
     }
 
-    private fun httpGet(url: String): String {
+    private fun httpRaw(url: String, readTimeoutMs: Int): Pair<Int, String> {
         val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 1000
-        conn.readTimeout = 2000
+        conn.connectTimeout = 2000
+        conn.readTimeout = readTimeoutMs
         try {
-            if (conn.responseCode != 200) error("HTTP ${conn.responseCode}")
-            return conn.inputStream.bufferedReader().use { it.readText() }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+            return code to body
         } finally {
             conn.disconnect()
         }

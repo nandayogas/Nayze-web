@@ -10,10 +10,13 @@ sealed interface RuntimeStatus {
 interface NodeRuntime {
     val status: RuntimeStatus
 
+    /** Versi Node setelah runtime siap, misalnya v18.20.4. */
+    val nodeVersion: String? get() = null
+
     /** Menyalakan Node jika belum jalan, lalu mengembalikan versi Node. */
     suspend fun ensureStarted(): Result<String>
 
-    /** Mengembalikan pesan log lewat onLog. */
+    /** Memasang paket npm ke project uji. onLog menerima pesan progres. */
     suspend fun installPackage(name: String, onLog: (String) -> Unit): Result<Unit>
 
     /** Mengembalikan URL preview, misalnya http://127.0.0.1:5173. */
