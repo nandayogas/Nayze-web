@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nayze Studio, prototipe UI</title>
+<meta name="claude:search" content="Prototipe UI interaktif aplikasi Nayze Studio, IDE web development untuk Android. Berisi beranda project, editor kode, preview, console dengan redaksi secret, package manager, env manager, dan simulasi test. Semua proses bersifat simulasi.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:dark;
+  --ink:#0c0b11;
+  --surface:#171521;
+  --line:#2b2840;
+  --text:#ece9ff;
+  --muted:#9790bf;
+  --violet:#8b5cf6;
+  --pink:#ff4fa3;
+  --ok:#4ade80;
+  --bad:#ff5c7a;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ink);color:var(--text);font-family:"Space Grotesk",system-ui,sans-serif}
+.app{max-width:430px;min-height:100vh;margin:0 auto;display:flex;flex-direction:column}
+header{padding:14px 16px;font-weight:700;font-size:17px;border-bottom:1px solid var(--line);background:var(--surface)}
+header small{color:var(--muted);font-weight:400;margin-left:6px}
+main{flex:1;padding:16px 16px 96px}
+h2{margin:2px 0 14px;font-size:22px}
+h3{margin:20px 0 8px;font-size:14px;color:var(--muted);font-weight:600}
+nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;display:flex;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;padding:11px 0 12px;background:none;border:0;color:var(--muted);font:inherit;font-size:12px}
+nav button.on{color:var(--pink);font-weight:700}
+button{font:inherit;cursor:pointer;background:var(--line);color:var(--text);border:0;border-radius:8px;padding:9px 12px}
+button:disabled{opacity:.5;cursor:default}
+button.pri{background:var(--violet);color:#fff}
+button.warn{background:var(--bad);color:#fff}
+input,textarea{font:inherit;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px}
+input[type=text],input:not([type]){flex:1;min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.grid button{padding:13px 8px;text-align:center}
+.item{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;display:flex;flex-direction:column;gap:3px}
+.item.open{cursor:pointer}
+.row{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
+.spread{justify-content:space-between}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;padding-bottom:2px}
+.tabs button.on{background:var(--violet);color:#fff}
+small{color:var(--muted);font-size:12px}
+textarea{width:100%;height:46vh;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px;line-height:1.5;resize:none}
+iframe{width:100%;height:58vh;border:1px solid var(--line);border-radius:10px;background:#fff}
+.urlbar{display:flex;justify-content:space-between;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:10px;font-family:"JetBrains Mono",monospace;font-size:12px}
+.logs{background:#08070d;border:1px solid var(--line);border-radius:10px;padding:10px;min-height:220px;font-family:"JetBrains Mono",monospace;font-size:12px;line-height:1.5}
+.l{margin-bottom:6px;word-break:break-all}
+.l.info{color:var(--ok)}
+.l.error{color:var(--bad)}
+.bar{height:6px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--pink);width:0;transition:width .25s}
+.pass{color:var(--ok)!important}
+.fail{color:var(--bad)!important}
+.running{color:var(--pink)!important}
+.notice{font-size:12px;color:var(--muted);margin:14px 0 0}
+label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>Nayze Studio <small>prototipe UI, data simulasi</small></header>
+  <main id="main"></main>
+  <nav id="nav">
+    <button data-t="home" onclick="go('home')">Beranda</button>
+    <button data-t="editor" onclick="go('editor')">Editor</button>
+    <button data-t="preview" onclick="go('preview')">Preview</button>
+    <button data-t="console" onclick="go('console')">Console</button>
+    <button data-t="tools" onclick="go('tools')">Tools</button>
+  </nav>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const redact = s => s.replace(/\b([A-Za-z0-9_]*_(?:KEY|SECRET|TOKEN|PASSWORD))=\S+/g, '$1=******');
+const REG = ['vite','express','astro','react','vue','zod','axios','lodash'];
+
+const S = {
+  tab: 'home',
+  sub: 'pkg',
+  q: '',
+  logs: [],
+  projects: [{ name: 'my-app', tpl: 'Vite React', ago: '2 jam lalu' }],
+  files: {
+    'index.html': '<!doctype html>\n<html>\n<body>\n  <div id="app"></div>\n  <script src="app.js"><\/script>\n</body>\n</html>',
+    'style.css': 'body{font-family:sans-serif;background:#0c0b11;color:#ece9ff}\nh1{color:#ff4fa3}',
+    'app.js': 'console.log("Halo dari Nayze Studio");\ndocument.getElementById("app").innerHTML = "<h1>Halo!</h1><p>Edit saya lalu tekan Run.</p>";'
+  },
+  active: 'index.html',
+  packages: ['react', 'react-dom', 'vite'],
+  env: [
+    { k: 'API_KEY', v: 'sk-demo-123', shown: false },
+    { k: 'BASE_URL', v: 'https://api.example.com', shown: false }
+  ],
+  envAsk: -1,
+  install: null,
+  test: {
+    failAssert: false,
+    running: false,
+    report: '',
+    steps: [
+      { n: 'Buka URL', d: 'http://127.0.0.1:5173', s: 'idle' },
+      { n: 'Klik tombol', d: 'button.btn', s: 'idle' },
+      { n: 'Assert visible', d: '#app h1', s: 'idle' }
+    ]
+  }
+};
+
+function log(type, msg) {
+  S.logs.push({ t: new Date().toLocaleTimeString('id-ID'), type, msg: redact(String(msg)) });
+  if (S.tab === 'console') render();
+}
+
+// Bridge: dipasang di dalam preview untuk meneruskan console ke tab Console
+function bridgeFn() {
+  ['log','warn','error'].forEach(k => {
+    const o = console[k];
+    console[k] = (...a) => {
+      parent.postMessage({ nayze: 1, k: k === 'error' ? 'error' : 'info', m: a.map(String).join(' ') }, '*');
+      o.apply(console, a);
+    };
+  });
+  window.addEventListener('error', e => parent.postMessage({ nayze: 1, k: 'error', m: e.message }, '*'));
+}
+const BRIDGE = '<scr' + 'ipt>(' + bridgeFn.toString() + ')();<' + '/scr' + 'ipt>';
+
+function buildPage() {
+  const f = S.files;
+  const html = f['index.html'].replace(/<script[^>]*src="[^"]*"[^>]*><\/script>/, '');
+  return BRIDGE + '<style>' + f['style.css'] + '</style>' + html +
+         '<scr' + 'ipt>' + f['app.js'] + '<' + '/scr' + 'ipt>';
+}
+
+window.addEventListener('message', e => {
+  if (e.data && e.data.nayze) log(e.data.k, e.data.m);
+});
+
+function progHtml() {
+  const p = S.install;
+  return '<div class="item"><b>npm install ' + esc(p.name) + '</b>' +
+         '<small>' + (p.done ? 'Selesai' : 'Memasang… ' + p.pct + '%') + '</small>' +
+         '<div class="bar"><i style="width:' + p.pct + '%"></i></div></div>';
+}
+
+const V = {
+  home() {
+    return `<h2>Beranda</h2>
+      <div class="card">
+        <b>Mulai project baru</b>
+        <small style="display:block;margin-top:2px">Pilih template. File template belum dibuat di prototipe ini.</small>
+        <div class="grid">
+          ${['Blank','Vite Vanilla','Vite React','Vite Vue','Express','Astro','Next.js (eksperimental)']
+            .map(t => `<button onclick="newProject('${t}')">${t}</button>`).join('')}
+        </div>
+      </div>
+      <h3>Project saya</h3>
+      ${S.projects.map((p, i) => `<div class="item open" onclick="openProject(${i})">
+          <b>${esc(p.name)}</b><small>${esc(p.tpl)} · ${esc(p.ago)}</small></div>`).join('')}
+      <p class="notice">Prototipe ini hanya menampilkan UI. Node.js, npm, dan WebView asli belum dijalankan.</p>`;
+  },
+
+  editor() {
+    return `<h2>Editor</h2>
+      <div class="tabs">
+        ${Object.keys(S.files).map(f => `<button class="${f === S.active ? 'on' : ''}" onclick="setFile('${f}')">${f}</button>`).join('')}
+      </div>
+      <textarea id="code" spellcheck="false" oninput="S.files[S.active]=this.value">${esc(S.files[S.active])}</textarea>
+      <div class="row">
+        <button onclick="saveFile()">Simpan</button>
+        <button class="pri" onclick="runProject()">Run</button>
+      </div>
+      <small>Simpan dan Run hanya simulasi. Run membuka tab Preview.</small>`;
+  },
+
+  preview() {
+    return `<h2>Preview</h2>
+      <div class="urlbar"><span>http://127.0.0.1:5173</span><button onclick="go('preview')">Muat ulang</button></div>
+      <iframe id="frame" sandbox="allow-scripts" title="Preview"></iframe>
+      <small>Console di dalam preview dikirim ke tab Console.</small>`;
+  },
+
+  console() {
+    return `<h2>Console</h2>
+      <div class="logs">${S.logs.length
+        ? S.logs.map(l => `<div class="l ${l.type}">[${l.t}] ${esc(l.msg)}</div>`).join('')
+        : '<small>Belum ada log.</small>'}</div>
+      <div class="row">
+        <button onclick="fakeSecret()">Tes redaksi secret</button>
+        <button onclick="S.logs=[];render()">Bersihkan</button>
+      </div>
+      <small>Pola *_KEY, *_SECRET, *_TOKEN, dan *_PASSWORD disamarkan otomatis.</small>`;
+  },
+
+  tools() {
+    const subs = [['pkg','Paket'], ['env','Env'], ['test','Test E2E']];
+    let body = '';
+
+    if (S.sub === 'pkg') {
+      body = `<div class="row">
+          <input type="text" id="q" placeholder="Cari paket, misalnya vite" value="${esc(S.q)}">
+          <button onclick="searchPkg()">Cari</button>
+        </div>
+        ${REG.filter(p => p.includes(S.q.toLowerCase())).map(p => `<div class="item row spread">
+            <b>${p}</b>
+            <button class="pri" onclick="install('${p}')">${S.packages.includes(p) ? 'Terpasang' : 'Install'}</button>
+          </div>`).join('')}
+        <div id="prog">${S.install ? progHtml() : ''}</div>
+        <h3>Terpasang di project</h3>
+        ${S.packages.map(p => `<div class="item"><b>${p}</b></div>`).join('')}`;
+    }
+
+    if (S.sub === 'env') {
+      body = `<h3>Variabel environment</h3>
+        ${S.env.map((e, i) => `<div class="item">
+            <div class="row spread" style="margin:0"><b>${e.k}</b><span>${e.shown ? esc(e.v) : '••••••••'}</span></div>
+            <div class="row" style="margin:4px 0 0">
+              ${S.envAsk === i
+                ? `<small>Yakin tampilkan nilai?</small>
+                   <button class="warn" onclick="reveal(${i})">Ya</button>
+                   <button onclick="S.envAsk=-1;render()">Batal</button>`
+                : `<button onclick="toggleEnv(${i})">${e.shown ? 'Sembunyikan' : 'Tampilkan'}</button>`}
+            </div>
+          </div>`).join('')}
+        <small>Nilai disembunyikan secara default. Menampilkan nilai perlu konfirmasi.</small>`;
+    }
+
+    if (S.sub === 'test') {
+      const T = S.test;
+      body = `<h3>Skenario: buka halaman lalu klik</h3>
+        ${T.steps.map((s, i) => `<div class="item">
+            <b>${i + 1}. ${s.n}</b>
+            <small>${esc(s.d)}</small>
+            <small class="${s.s}">${s.s === 'idle' ? 'Belum dijalankan' : s.s === 'running' ? 'Berjalan' : s.s === 'pass' ? 'PASS' : 'FAIL'}</small>
+          </div>`).join('')}
+        <div class="row">
+          <button class="pri" onclick="runTest()" ${T.running ? 'disabled' : ''}>Run</button>
+          <label><input type="checkbox" style="flex:none" ${T.failAssert ? 'checked' : ''} onchange="S.test.failAssert=this.checked"> Buat assert gagal</label>
+        </div>
+        ${T.report ? `<div class="card"><b>${esc(T.report)}</b></div>` : ''}
+        <small>Simulasi. Langkah tidak dijalankan di WebView sungguhan.</small>`;
+    }
+
+    return `<h2>Tools</h2>
+      <div class="tabs">${subs.map(([k, l]) => `<button class="${S.sub === k ? 'on' : ''}" onclick="S.sub='${k}';render()">${l}</button>`).join('')}</div>
+      ${body}`;
+  }
+};
+
+function render() {
+  $('#main').innerHTML = V[S.tab]();
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.t === S.tab));
+  if (S.tab === 'preview') {
+    const f = $('#frame');
+    if (f) f.srcdoc = buildPage();
+  }
+}
+
+function go(t) { S.tab = t; render(); }
+
+function newProject(t) {
+  const name = t.split(' ')[0].toLowerCase().replace(/[^a-z]/g, '') + '-' + (S.projects.length + 1);
+  S.projects.unshift({ name, tpl: t, ago: 'baru saja' });
+  log('info', 'Project ' + name + ' dibuat (simulasi)');
+  S.tab = 'editor';
+  render();
+}
+
+function openProject(i) {
+  log('info', 'Membuka ' + S.projects[i].name);
+  S.tab = 'editor';
+  render();
+}
+
+function setFile(f) { S.active = f; render(); }
+function saveFile() { log('info', 'Tersimpan: ' + S.active + ' (simulasi)'); }
+
+function runProject() {
+  log('info', 'Vite HMR update: ' + S.active);
+  log('info', 'Server siap di 127.0.0.1:5173 (simulasi)');
+  S.tab = 'preview';
+  render();
+}
+
+function fakeSecret() {
+  log('info', 'Env: API_KEY=sk-demo-123 BASE_URL=https://api.example.com DB_PASSWORD=hunter2');
+}
+
+function searchPkg() {
+  S.q = $('#q').value;
+  render();
+}
+
+function install(name) {
+  if (S.install && !S.install.done) return;
+  if (S.packages.includes(name)) return;
+  S.install = { name, pct: 0, done: false };
+  log('info', 'npm install ' + name + ' dimulai (simulasi)');
+  const timer = setInterval(() => {
+    const p = S.install;
+    p.pct = Math.min(100, p.pct + 10);
+    if (p.pct >= 100) {
+      clearInterval(timer);
+      p.done = true;
+      S.packages.push(name);
+      log('info', name + ' terpasang (simulasi)');
+      setTimeout(() => { S.install = null; if (S.tab === 'tools') render(); }, 700);
+    }
+    const el = $('#prog');
+    if (el) el.innerHTML = S.install ? progHtml() : '';
+  }, 250);
+}
+
+function toggleEnv(i) {
+  const e = S.env[i];
+  if (e.shown) { e.shown = false; render(); return; }
+  S.envAsk = i;
+  render();
+}
+
+function reveal(i) {
+  const e = S.env[i];
+  e.shown = true;
+  S.envAsk = -1;
+  log('info', e.k + ' ditampilkan di layar (nilai tidak dicatat)');
+  render();
+}
+
+function runTest() {
+  const T = S.test;
+  if (T.running) return;
+  T.running = true;
+  T.report = '';
+  T.steps.forEach(s => s.s = 'idle');
+  render();
+  let i = 0;
+  const next = () => {
+    if (i >= T.steps.length) {
+      const failed = T.steps.filter(s => s.s === 'fail').length;
+      T.running = false;
+      T.report = failed
+        ? (T.steps.length - failed) + '/' + T.steps.length + ' PASS, ' + failed + ' FAIL'
+        : 'Test passed: ' + T.steps.length + '/' + T.steps.length + ' langkah';
+      log(failed ? 'error' : 'info', 'Test selesai: ' + T.report);
+      render();
+      return;
+    }
+    const s = T.steps[i];
+    s.s = 'running';
+    render();
+    setTimeout(() => {
+      s.s = (i === 2 && T.failAssert) ? 'fail' : 'pass';
+      i++;
+      render();
+      next();
+    }, 600);
+  };
+  next();
+}
+
+log('info', 'Nayze Studio prototipe siap (simulasi)');
+render();
+</script>
+</body>
+</html>
