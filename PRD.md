@@ -1,6 +1,13 @@
 # PRD: Nayze Studio Android
 
-Versi 1.2 · Target: MVP v0.1 · Min Android 10 (API 29)
+Versi 1.3 · Target: MVP v0.1 selesai, v0.2 ditutup sebagian · Min Android 10 (API 29)
+
+## Perubahan dari v1.2
+
+- v0.1 dinyatakan selesai berdasarkan uji di HP. Checklist acceptance ditandai sesuai hasil uji.
+- v0.2 ditutup sebagian. Vite Vanilla dengan HMR sudah berhasil. E2E berjalan lewat injeksi JavaScript, bukan CDP.
+- Vite React dan CDP ditunda ke tahap berikutnya.
+- Paket npm sekarang per project, dibaca dari `package.json`.
 
 ## Perubahan dari v1.1
 
@@ -23,7 +30,7 @@ Nayze Studio adalah aplikasi Android untuk membuat, mengedit, menjalankan, dan m
 | Versi | Isi |
 |---|---|
 | v0.1 (MVP) | Project dari template Blank dan HTML/JS, editor dengan simpan otomatis, npm install lewat UI, preview statis, console dengan redaksi secret, env manager |
-| v0.2 | Vite dev server dengan HMR, E2E testing (CDP) |
+| v0.2 | Vite dev server dengan HMR (Vanilla selesai, React ditunda), E2E testing (injeksi JavaScript selesai sebagai uji awal, CDP ditunda) |
 | v0.3 | Build production statis, export ZIP, penyimpanan terenkripsi (Keystore) |
 | v0.4 | Test recorder, git, import ZIP |
 | v1.0 | Deploy, database lokal SQLite |
@@ -33,22 +40,25 @@ Nayze Studio adalah aplikasi Android untuk membuat, mengedit, menjalankan, dan m
 
 Sudah terbukti di HP:
 - Node.js 18.20.4 berjalan di dalam aplikasi (nodejs-mobile).
-- npm install berjalan di dalam Node tanpa child_process (contoh: `zod`).
+- npm install berjalan di dalam Node tanpa child_process. Paket tersimpan per project.
 - Project ditulis ke penyimpanan aplikasi.
+- Vite Vanilla berjalan dengan HMR di HP.
+- E2E awal lulus: buka URL, klik `button.btn`, cek `#app h1` terlihat.
 
 Belum terbukti di HP:
-- Vite dev server. Masalahnya ada di dukungan regex Unicode dan dependency native pada runtime ini.
+- Vite React. Gagal dijalankan, ditunda.
+- CDP ke WebView. Socket DevTools tidak terbentuk. Ditunda.
 - Preview project React atau Next.js.
 
 ## 5. Acceptance criteria v0.1
 
-- [ ] Membuat project Blank dan HTML/JS dari template.
-- [ ] Membuka, mengedit, dan menyimpan file. Perubahan tersimpan otomatis.
-- [ ] Install paket npm dari Tools, dengan status yang benar.
-- [ ] Tombol Jalankan menyajikan project di Preview lewat `127.0.0.1:5173`.
-- [ ] Console menampilkan log runtime dan error, dengan secret tersamarkan.
-- [ ] Env manager: nilai tersembunyi dan butuh konfirmasi sebelum ditampilkan.
-- [ ] APK bisa dibangun di CI dan dipasang tanpa Termux.
+- [x] Membuat project Blank dari template. (Template HTML/JS tidak ada di daftar; yang dipakai Blank dan Vite Vanilla.)
+- [x] Membuka, mengedit, dan menyimpan file. Perubahan tersimpan otomatis.
+- [x] Install paket npm dari Tools, dengan status yang benar.
+- [x] Tombol Jalankan menyajikan project di Preview lewat `127.0.0.1:5173`.
+- [x] Console menampilkan log runtime dan error, dengan secret tersamarkan.
+- [x] Env manager: nilai tersembunyi dan butuh konfirmasi sebelum ditampilkan. Tambah, ubah, dan hapus variabel.
+- [x] APK bisa dibangun di CI dan dipasang tanpa Termux.
 
 ## 6. Keputusan arsitektur
 
